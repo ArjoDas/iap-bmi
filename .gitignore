@@ -1,0 +1,12 @@
+# Runtime files from the Pi server
+server.log
+server.pid
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Deployment tarballs
+*.tar.gz
+
+.DS_Store

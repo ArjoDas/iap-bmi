@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IAP BMI Classification</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-title" content="IAP BMI">
+<style>
+  :root {
+    --uw: #3d7cc9;  /* Underweight */
+    --n:  #3a9a50;  /* Normal */
+    --ow: #e8a317;  /* Overweight */
+    --ob: #cc3d3d;  /* Obese */
+  }
+  body { font-family: system-ui, sans-serif; max-width: 480px; margin: 2em auto; padding: 0 16px; color: #222; background: #fff; }
+  h1 { font-size: 1.4em; margin-bottom: .2em; }
+  .sub { color: #555; margin-top: 0; }
+  fieldset { border: none; padding: 0; margin: 1.2em 0 0; }
+  legend, label.field { font-weight: 600; }
+  fieldset label { margin-right: 1.5em; }
+  label.field { display: block; margin-top: 1em; }
+  input[type=number] { display: block; width: 100%; box-sizing: border-box; font-size: 1em; padding: 6px; margin-top: 4px; }
+  .hint { font-weight: normal; color: #666; font-size: .9em; }
+  #out { margin-top: 1.8em; }
+  .msg { color: #555; }
+  .error { color: #b00; }
+  .result { font-size: 1.15em; margin: 0 0 1em; }
+  .badge { padding: 2px 8px; border-radius: 4px; color: #fff; font-weight: 700; }
+
+  .scale { position: relative; padding-top: 2.4em; }
+  .bar { display: flex; gap: 3px; height: 2.4em; }
+  .seg { flex: 1; display: flex; align-items: center; justify-content: center; font-size: .8em; font-weight: 600;
+         color: #222; background: #fff; border: 2px solid var(--c); border-radius: 4px; }
+  .seg.on { box-shadow: inset 0 0 0 2px var(--c); font-weight: 800; }
+  .ticks { position: relative; height: 1.6em; font-size: .85em; }
+  .ticks span { position: absolute; top: .3em; transform: translateX(-50%); }
+  .marker { position: absolute; top: 0; transform: translateX(-50%); text-align: center; line-height: 1.1; font-weight: 700; white-space: nowrap; }
+  .note { color: #666; font-size: .85em; margin-top: .6em; }
+
+  .uw { --c: var(--uw); }
+  .n  { --c: var(--n); }
+  .ow { --c: var(--ow); }
+  .ob { --c: var(--ob); }
+  .badge { background: var(--c); }
+  .badge.ow { color: #222; }
+</style>
+</head>
+<body>
+<h1>IAP BMI Classification</h1>
+<p class="sub">IAP 2015 charts, Indian children aged 5&ndash;18.</p>
+
+<form id="f" autocomplete="off">
+  <fieldset>
+    <legend>Gender</legend>
+    <label><input type="radio" name="gender" value="M"> Male</label>
+    <label><input type="radio" name="gender" value="F"> Female</label>
+  </fieldset>
+  <label class="field">Age <span class="hint">(years, 5&ndash;18, decimals allowed e.g. 9.5)</span>
+    <input name="age" type="number" step="any" min="5" max="18" inputmode="decimal">
+  </label>
+  <label class="field">BMI <span class="hint">(kg/m&sup2;, optional)</span>
+    <input name="bmi" type="number" step="any" min="0" inputmode="decimal">
+  </label>
+</form>
+
+<div id="out" aria-live="polite"></div>
+
+<!--
+  Classification logic: the single source of truth for this app.
+  No page/DOM access in this block.
+
+  Cut-offs from Khadilkar et al., "Revised IAP growth charts for height,
+  weight and body mass index for 5- to 18-year-old Indian children",
+  Indian Pediatrics 2015;52:47-55 (Table VI boys, Table VII girls).
+
+    BMI >= 27 adult-equivalent line (ae27) -> Obese
+    BMI >= 23 adult-equivalent line (ae23) -> Overweight
+    BMI >= 3rd percentile line (p3)        -> Normal
+    BMI <  3rd percentile line             -> Underweight
+
+  Tables are given every 0.5 years; ages in between are linearly
+  interpolated (same as reading between grid lines on the chart).
+  Interpolated cut-offs are rounded to 2 decimals before comparing.
+-->
+<script id="iap-logic">
+const AGES = Array.from({ length: 27 }, (_, i) => 5 + 0.5 * i); // 5.0, 5.5, ... 18.0
+
+const CUTOFFS = {
+  F: {
+    p3:   [11.9, 11.9, 12.0, 12.1, 12.1, 12.2, 12.3, 12.3, 12.4, 12.5,
+           12.7, 12.8, 13.0, 13.2, 13.4, 13.7, 13.9, 14.1, 14.3, 14.5,
+           14.7, 14.9, 15.0, 15.2, 15.4, 15.5, 15.7],
+    ae23: [15.5, 15.7, 15.9, 16.1, 16.4, 16.6, 16.9, 17.2, 17.6, 18.0,
+           18.4, 18.8, 19.3, 19.8, 20.2, 20.7, 21.1, 21.5, 21.8, 22.0,
+           22.3, 22.4, 22.6, 22.8, 22.9, 23.1, 23.2],
+    ae27: [18.0, 18.3, 18.6, 18.9, 19.3, 19.7, 20.1, 20.5, 21.0, 21.4,
+           21.9, 22.5, 23.0, 23.6, 24.1, 24.7, 25.2, 25.6, 25.9, 26.2,
+           26.3, 26.4, 26.5, 26.6, 26.7, 26.7, 26.8],
+  },
+  M: {
+    p3:   [12.1, 12.2, 12.2, 12.3, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8,
+           12.9, 13.0, 13.1, 13.2, 13.3, 13.5, 13.6, 13.7, 13.8, 14.0,
+           14.2, 14.4, 14.6, 14.9, 15.1, 15.4, 15.6],
+    ae23: [15.7, 15.8, 16.0, 16.1, 16.3, 16.5, 16.7, 17.0, 17.3, 17.6,
+           18.0, 18.3, 18.7, 19.1, 19.5, 19.8, 20.2, 20.5, 20.8, 21.1,
+           21.4, 21.7, 22.0, 22.4, 22.6, 22.9, 23.2],
+    ae27: [17.5, 17.6, 17.8, 18.0, 18.2, 18.5, 18.8, 19.2, 19.6, 20.1,
+           20.5, 21.0, 21.5, 22.1, 22.6, 23.0, 23.4, 23.8, 24.2, 24.5,
+           24.9, 25.2, 25.5, 25.8, 26.0, 26.3, 26.6],
+  },
+};
+
+const GENDER_ALIASES = { m: "M", male: "M", boy: "M", b: "M", f: "F", female: "F", girl: "F", g: "F" };
+
+function normaliseGender(gender) {
+  return GENDER_ALIASES[String(gender).trim().toLowerCase()] || null;
+}
+
+function interpolate(age, values) {
+  if (age <= AGES[0]) return values[0];
+  if (age >= AGES[AGES.length - 1]) return values[values.length - 1];
+  let i = 0;
+  while (AGES[i + 1] <= age) i++;
+  const a0 = AGES[i], a1 = AGES[i + 1], v0 = values[i], v1 = values[i + 1];
+  return v0 + (v1 - v0) * (age - a0) / (a1 - a0);
+}
+
+// Cut-off BMIs {p3, ae23, ae27} for this age and gender, or null if out of range.
+function cutoffsFor(age, gender) {
+  const g = normaliseGender(gender);
+  if (!g || !(age >= 5 && age <= 18)) return null;
+  const c = {};
+  for (const name of ["p3", "ae23", "ae27"]) {
+    c[name] = Number(interpolate(age, CUTOFFS[g][name]).toFixed(2));
+  }
+  return c;
+}
+
+function classifyBmi(bmi, c) {
+  if (bmi >= c.ae27) return "Obese";
+  if (bmi >= c.ae23) return "Overweight";
+  if (bmi >= c.p3) return "Normal";
+  return "Underweight";
+}
+</script>
+
+<script>
+const CATEGORIES = [
+  { name: "Underweight", cls: "uw" },
+  { name: "Normal",      cls: "n"  },
+  { name: "Overweight",  cls: "ow" },
+  { name: "Obese",       cls: "ob" },
+];
+
+// 12.70 -> "12.7", 12.25 -> "12.25", 12 -> "12.0"
+function fmt(x) {
+  const s = x.toFixed(2);
+  return s.endsWith("0") ? s.slice(0, -1) : s;
+}
+
+// Each category gets an equal quarter of the bar; the marker position is
+// linear within its quarter. The open-ended outer quarters show 3 BMI
+// units below p3 and 5 above ae27; beyond that the marker sits at the edge.
+function markerPercent(bmi, c) {
+  const edges = [c.p3 - 3, c.p3, c.ae23, c.ae27, c.ae27 + 5];
+  for (let i = 0; i < 4; i++) {
+    if (bmi < edges[i + 1] || i === 3) {
+      const t = (bmi - edges[i]) / (edges[i + 1] - edges[i]);
+      return Math.min(98, Math.max(2, 25 * (i + t)));
+    }
+  }
+}
+
+function render(gender, ageText, bmiText) {
+  if (!gender || ageText === "") {
+    return '<p class="msg">Select gender and enter age to see the cut-off scale.</p>';
+  }
+  const c = cutoffsFor(Number(ageText), gender);
+  if (!c) return '<p class="error">Age must be between 5 and 18 years.</p>';
+
+  const bmi = Number(bmiText);
+  const hasBmi = bmiText !== "" && bmi > 0;
+  const label = hasBmi ? classifyBmi(bmi, c) : null;
+
+  let top = "";
+  if (bmiText !== "" && !hasBmi) {
+    top = '<p class="error">Enter a valid BMI.</p>';
+  } else if (hasBmi) {
+    const cat = CATEGORIES.find(k => k.name === label);
+    top = `<p class="result">BMI ${fmt(bmi)} &rarr; <span class="badge ${cat.cls}">${label}</span></p>`;
+  }
+
+  const segs = CATEGORIES.map(k =>
+    `<div class="seg ${k.cls}${k.name === label ? " on" : ""}">${k.name}</div>`).join("");
+  const marker = hasBmi
+    ? `<div class="marker" style="left:${markerPercent(bmi, c)}%">${fmt(bmi)}<br>&#9660;</div>`
+    : "";
+
+  return `${top}
+    <div class="scale${hasBmi ? " has-bmi" : ""}" role="img"
+         aria-label="Underweight below ${fmt(c.p3)}, Normal ${fmt(c.p3)} to ${fmt(c.ae23)}, Overweight ${fmt(c.ae23)} to ${fmt(c.ae27)}, Obese ${fmt(c.ae27)} and above">
+      ${marker}
+      <div class="bar">${segs}</div>
+      <div class="ticks">
+        <span style="left:25%">${fmt(c.p3)}</span>
+        <span style="left:50%">${fmt(c.ae23)}</span>
+        <span style="left:75%">${fmt(c.ae27)}</span>
+      </div>
+    </div>
+    <p class="note">BMI cut-offs for this age and gender. A BMI exactly on a boundary belongs to the higher category.</p>`;
+}
+
+const form = document.getElementById("f");
+const out = document.getElementById("out");
+
+function update() {
+  const g = form.querySelector("input[name=gender]:checked");
+  out.innerHTML = render(g ? g.value : "", form.age.value.trim(), form.bmi.value.trim());
+}
+
+// Pre-fill from old-style links, e.g. /?gender=F&age=12&bmi=25
+const q = new URLSearchParams(location.search);
+const qg = normaliseGender(q.get("gender") || "");
+if (qg) form.querySelector(`input[name=gender][value=${qg}]`).checked = true;
+if (q.get("age")) form.age.value = q.get("age");
+if (q.get("bmi")) form.bmi.value = q.get("bmi");
+
+form.addEventListener("input", update);
+form.addEventListener("submit", e => e.preventDefault());
+update();
+
+// Offline support when installed as an app. Service workers only run over
+// HTTPS (or localhost), so this is skipped on the Pi's plain-HTTP address.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
