@@ -41,6 +41,11 @@
   .marker { position: absolute; top: 0; transform: translateX(-50%); text-align: center; line-height: 1.1; font-weight: 700; white-space: nowrap; }
   .note { color: #666; font-size: .85em; margin-top: .6em; }
 
+  /* Adult reference: static, independent of the children's calculator. */
+  .adult { margin-top: 3em; padding-top: 1.5em; border-top: 1px solid #ddd; }
+  .adult h2 { font-size: 1.1em; margin: 0 0 .2em; }
+  .adult .scale { padding-top: .8em; }
+
   .uw { --c: var(--uw); }
   .n  { --c: var(--n); }
   .ow { --c: var(--ow); }
@@ -68,6 +73,32 @@
 </form>
 
 <div id="out" aria-live="polite"></div>
+
+<!--
+  Adult reference scale. Static and for reference only: not used by the
+  children's classification above. Indian consensus cut-offs from Misra et al.,
+  "Consensus statement for diagnosis of obesity, abdominal obesity and the
+  metabolic syndrome for Asian Indians", J Assoc Physicians India 2009;57:163-70.
+-->
+<section class="adult" aria-labelledby="adult-title">
+  <h2 id="adult-title">Adults (18 years and over)</h2>
+  <p class="sub">Separate reference. Not part of the children&rsquo;s classification above.</p>
+  <div class="scale" role="img"
+       aria-label="Adults: Underweight below 18.5, Normal 18.5 to 23.0, Overweight 23.0 to 25.0, Obese 25.0 and above">
+    <div class="bar">
+      <div class="seg uw">Underweight</div>
+      <div class="seg n">Normal</div>
+      <div class="seg ow">Overweight</div>
+      <div class="seg ob">Obese</div>
+    </div>
+    <div class="ticks">
+      <span style="left:25%">18.5</span>
+      <span style="left:50%">23.0</span>
+      <span style="left:75%">25.0</span>
+    </div>
+  </div>
+  <p class="note">Indian consensus BMI cut-offs for adults (Misra et al., JAPI 2009). A BMI exactly on a boundary belongs to the higher category.</p>
+</section>
 
 <!--
   Classification logic: the single source of truth for this app.
