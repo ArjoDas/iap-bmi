@@ -5,6 +5,12 @@ IAP 2015 growth charts. Pick gender and age to see the cut-off scale
 (Underweight / Normal / Overweight / Obese), and optionally enter a BMI to get
 its classification.
 
+Below the calculator, a separate static scale shows the adult cut-offs from
+the Indian consensus guidelines (Misra et al., J Assoc Physicians India
+2009;57:163–70): Underweight below 18.5, Normal 18.5–22.9, Overweight
+23.0–24.9, Obese 25.0 and above. It is for reference only and is not used in
+the children's classification.
+
 **Live:** https://arjodas.github.io/iap-bmi/
 
 It runs entirely in the browser: no server, no data sent anywhere. It can be
